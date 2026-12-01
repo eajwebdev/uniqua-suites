@@ -96,6 +96,7 @@ Route::middleware(['auth', 'auth.session', 'active', 'subscription', 'password.c
         Route::post('/bookings/{booking}/hold', [BookingController::class, 'hold']);
         Route::post('/bookings/{booking}/cancel', [BookingController::class, 'cancel']);
         Route::post('/bookings/{booking}/no-show', [BookingController::class, 'noShow']);
+        Route::get('/bookings/{booking}/desk', [BookingController::class, 'desk'])->whereNumber('booking');
         Route::post('/bookings/{booking}/check-in', [BookingController::class, 'checkIn']);
         Route::post('/bookings/{booking}/check-out', [BookingController::class, 'checkOut']);
         Route::post('/bookings/{booking}/amend', [BookingController::class, 'amend']);

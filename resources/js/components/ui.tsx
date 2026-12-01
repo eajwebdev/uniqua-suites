@@ -274,15 +274,15 @@ export function DynamicField({ field, value, error, onChange }: { field: FieldDe
     );
 }
 
-/** `footer` sits under the scrolling body, so whatever it holds stays in view however far the content is scrolled. */
-export function Modal({ open, onClose, title, children, wide, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean; footer?: ReactNode }) {
+/** `footer` sits under the scrolling body, so whatever it holds stays in view however far the content is scrolled. `sheet` sits on the bottom edge on phones. */
+export function Modal({ open, onClose, title, children, wide, footer, sheet }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean; footer?: ReactNode; sheet?: boolean }) {
     const ref = useRef<HTMLDialogElement>(null);
     useEffect(() => {
         if (open && !ref.current?.open) ref.current?.showModal();
         if (!open && ref.current?.open) ref.current?.close();
     }, [open]);
     return (
-        <dialog ref={ref} onClose={onClose} className={cn('dialog-pop m-auto w-[calc(100%-2rem)] overflow-hidden rounded-2xl border border-line/80 bg-white p-0 text-chocolate shadow-2xl', wide ? 'max-w-4xl' : 'max-w-lg')}>
+        <dialog ref={ref} onClose={onClose} className={cn('dialog-pop m-auto w-[calc(100%-2rem)] overflow-hidden rounded-2xl border border-line/80 bg-white p-0 text-chocolate shadow-2xl', wide ? 'max-w-4xl' : 'max-w-lg', sheet && 'max-md:mb-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none max-md:pb-[env(safe-area-inset-bottom)]')}>
             <header className="flex items-center justify-between gap-3 border-b border-line/70 bg-ivory/60 px-5 py-3.5">
                 <h2 className="text-[0.9375rem] font-semibold">{title}</h2>
                 <Button variant="ghost" small aria-label="Close dialog" onClick={onClose}>

@@ -28,12 +28,17 @@ class CalendarController extends Controller
             ->when($data['property'] ?? null, fn ($q, $v) => $q->where('property_id', $v))
             ->with('property:id,name')->orderBy('property_id')->orderBy('id')->get();
 
-        $events = DB::table('booking_rooms as br')->join('bookings as b', 'b.id', '=', 'br.booking_id')
+        $stays = fn () => DB::table('booking_rooms as br')->join('bookings as b', 'b.id', '=', 'br.booking_id')
             ->join('booking_sources as s', 's.id', '=', 'b.booking_source_id')->join('guests as g', 'g.id', '=', 'b.guest_id')
             ->whereNull('br.released_at')->whereIn('br.room_id', $rooms->pluck('id'))
-            ->where('br.check_in', '<', $end->toDateString())->where('br.check_out', '>', $start->toDateString())
             ->whereIn('b.status', [Booking::INQUIRY, Booking::TENTATIVE, Booking::CONFIRMED, Booking::CHECKED_IN, Booking::CHECKED_OUT])
-            ->get(['b.id', 'b.reference', 'b.status', 'br.room_id', 'br.check_in', 'br.check_out', 's.name as source', 's.code as source_code', 'g.full_name as guest']);
+            ->select(['b.id', 'b.reference', 'b.status', 'br.room_id', 'br.check_in', 'br.check_out', 's.name as source', 's.code as source_code', 'g.full_name as guest']);
+
+        $events = $stays()->where('br.check_in', '<', $end->toDateString())->where('br.check_out', '>', $start->toDateString())->get();
+        // Guests leaving on the 1st hold no night this month, so they get no bar, but the phone's day view lists them.
+        $departures = $stays()->where('br.check_out', $start->toDateString())->get();
+        // Due out before today but not checked out, in whichever month that was.
+        $overdue = $stays()->where('b.status', Booking::CHECKED_IN)->where('br.check_out', '<', Local::today())->get();
 
         $blocks = DB::table('room_blocks')->whereNull('released_at')->whereIn('room_id', $rooms->pluck('id'))
             ->where('start_date', '<', $end->toDateString())->where('end_date', '>', $start->toDateString())
@@ -52,6 +57,8 @@ class CalendarController extends Controller
             'rooms' => $rooms->map(fn ($r) => ['id' => $r->id, 'name' => $r->name, 'unit' => $r->unit_code, 'property' => $r->property->name, 'housekeeping' => $r->housekeeping_status]),
             'events' => $events,
             'blocks' => $blocks,
+            'departures' => $departures,
+            'overdue' => $overdue,
             'closures' => $this->upcomingClosures(),
             'closeRooms' => $request->user()->can('settings.manage') ? $rooms->map(fn ($r) => ['value' => $r->id, 'label' => $r->name])->values() : null,
         ]);

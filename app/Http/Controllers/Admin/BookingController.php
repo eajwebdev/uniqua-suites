@@ -612,6 +612,18 @@ class BookingController extends Controller
         return back()->with('success', 'Marked as no-show.');
     }
 
+    /** What staff must know before checking a guest in or out from the phone calendar, fresh as they tap. */
+    public function desk(Request $request, Booking $booking)
+    {
+        return response()->json([
+            'status' => $booking->status,
+            'rooms' => $booking->activeRooms()->with('room:id,name,housekeeping_status')->get()->map(fn ($r) => ['name' => $r->room->name, 'housekeeping' => $r->room->housekeeping_status]),
+            ...$this->checkoutWarning($booking, $request->user()->can('payments.view')),
+            'now' => Local::now()->format('Y-m-d\TH:i'),
+            'can_override' => $request->user()->can('bookings.override_readiness'),
+        ]);
+    }
+
     public function checkIn(Request $request, Booking $booking)
     {
         $data = $request->validate(['override' => 'nullable|boolean', 'override_note' => 'required_if:override,true|nullable|string|max:255']);

@@ -1,43 +1,18 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Ban, BedDouble, CalendarDays, CalendarOff, CheckCircle2, ChevronLeft, ChevronRight, Clock, HelpCircle, List, LogIn, LogOut, Plus, RefreshCw, Search } from 'lucide-react';
+import { BedDouble, CalendarDays, CalendarOff, ChevronLeft, ChevronRight, Clock, List, LogIn, Plus, RefreshCw, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { openNewBooking } from '@/components/NewBooking';
+import PhoneCalendar from '@/components/PhoneCalendar';
 import { ActionButton, buttonClass, cn, confirmDialog, Empty, Input, Select, Stat, StatusChip } from '@/components/ui';
+import { barStyle, blockLabel, BOOKED, CHANNEL, channelOf, HOUSEKEEPING_DOT, STATUS } from '@/lib/calendar';
 import { dateOnly, humanize } from '@/lib/format';
 import AdminLayout from '@/layouts/AdminLayout';
-
-const STATUS: Record<string, { style: string; swatch: string; icon: any; label: string }> = {
-    inquiry: { style: 'bg-white border border-dashed border-muted text-chocolate', swatch: 'bg-white border border-dashed border-muted', icon: HelpCircle, label: 'Inquiry' },
-    tentative: { style: 'bg-amber-100 border border-amber-400 text-amber-950', swatch: 'bg-amber-100 border border-amber-400', icon: Clock, label: 'On hold' },
-    confirmed: { style: 'bg-espresso text-ivory', swatch: 'bg-gradient-to-r from-pink-200 to-sky-200 border border-line', icon: CheckCircle2, label: 'Confirmed' },
-    checked_in: { style: 'bg-teal-800 text-white', swatch: 'bg-gradient-to-r from-pink-200 to-sky-200 border border-line border-l-4 border-l-espresso', icon: BedDouble, label: 'Checked in' },
-    checked_out: { style: 'bg-beige text-espresso border border-line', swatch: 'bg-gradient-to-r from-pink-50 to-sky-50 border border-line', icon: LogOut, label: 'Checked out' },
-    block: { style: 'bg-red-100 border border-red-300 text-red-950', swatch: 'bg-red-100 border border-red-300', icon: Ban, label: 'Blocked' },
-};
-
-// Stays that are already committed. Active holds also block inventory, but remain visually distinct.
-const BOOKED = ['confirmed', 'checked_in', 'checked_out'];
-
-/**
- * Booked stays are coloured by where they came from: pink for Airbnb, blue for every other source.
- * The status still shows in the icon and the bar style: a solid bar is confirmed, a dark left edge is
- * a guest in the room, a faded bar has checked out. Inquiries keep a dashed outline in the source colour.
- */
-const CHANNEL = {
-    airbnb: { label: 'Airbnb', swatch: 'bg-pink-200 border border-pink-300', confirmed: 'bg-pink-200 border border-pink-300 text-pink-950', checked_in: 'bg-pink-200 border border-pink-300 border-l-4 border-l-pink-600 text-pink-950', checked_out: 'bg-pink-50 border border-pink-200 text-pink-900/70', inquiry: 'bg-white border border-dashed border-pink-400 text-chocolate' },
-    other: { label: 'Other sources', swatch: 'bg-sky-200 border border-sky-300', confirmed: 'bg-sky-200 border border-sky-300 text-sky-950', checked_in: 'bg-sky-200 border border-sky-300 border-l-4 border-l-sky-700 text-sky-950', checked_out: 'bg-sky-50 border border-sky-200 text-sky-900/70', inquiry: 'bg-white border border-dashed border-sky-400 text-chocolate' },
-} as const;
-const channelOf = (e: any) => (e.source_code === 'airbnb' ? CHANNEL.airbnb : CHANNEL.other);
-const barStyle = (e: any) => (e.kind === 'block' || e.kind === 'tentative' ? STATUS[e.kind].style : (channelOf(e) as any)[e.kind] ?? STATUS[e.kind].style);
-
-const HOUSEKEEPING_DOT: Record<string, string> = { ready: 'bg-emerald-600', dirty: 'bg-red-700', cleaning: 'bg-amber-500', assigned: 'bg-amber-500', for_inspection: 'bg-sky-600', under_maintenance: 'bg-red-700' };
 
 /** Why dates are closed is visible to all staff, so nobody has to ask. Only the owner can change it. */
 function ClosedDates({ closures, canChange, total }: { closures: any[]; canChange: boolean; total: number }) {
     if (closures.length === 0) return null;
 
-    return (
-        <section aria-label="Closed dates" className="mb-3 rounded-xl border border-red-200 bg-red-50/60 px-4 py-2">
+    const list = (
             <ul className="divide-y divide-red-200/70">
                 {closures.map((c) => (
                     <li key={c.group} className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-sm">
@@ -54,11 +29,21 @@ function ClosedDates({ closures, canChange, total }: { closures: any[]; canChang
                     </li>
                 ))}
             </ul>
+    );
+
+    return (
+        <section aria-label="Closed dates" className="mb-3 rounded-xl border border-red-200 bg-red-50/60 px-4 md:py-2">
+            <div className="max-md:hidden">{list}</div>
+            {/* Folded on phones, so a long list never pushes the calendar off the screen */}
+            <details className="md:hidden">
+                <summary className="py-2.5 text-sm font-medium text-red-900">Closed dates ({closures.length})</summary>
+                <div className="pb-2">{list}</div>
+            </details>
         </section>
     );
 }
 
-export default function Calendar({ month, label, prev, next, days, today, weekend_days, property, properties, rooms, events, blocks, closures = [], closeRooms }: any) {
+export default function Calendar({ month, label, prev, next, days, today, weekend_days, property, properties, rooms, events, blocks, departures = [], overdue = [], closures = [], closeRooms }: any) {
     const { auth } = usePage<any>().props as any;
     const canCreate = auth.user.permissions.includes('bookings.manage');
     const [term, setTerm] = useState('');
@@ -69,7 +54,7 @@ export default function Calendar({ month, label, prev, next, days, today, weeken
     function refreshCalendar(force = false) {
         if (!force && (document.visibilityState !== 'visible' || document.querySelector('dialog[open]'))) return;
         router.reload({
-            only: ['events', 'blocks', 'closures', 'today'],
+            only: ['events', 'blocks', 'departures', 'overdue', 'closures', 'today'],
             onStart: () => setRefreshing(true),
             onFinish: () => setRefreshing(false),
         });
@@ -114,6 +99,9 @@ export default function Calendar({ month, label, prev, next, days, today, weeken
         ...events.map((e: any) => ({ ...e, start: e.check_in, end: e.check_out, kind: e.status })),
         ...blocks.map((b: any) => ({ ...b, start: b.start_date, end: b.end_date, block_kind: b.kind, kind: 'block' })),
     ], [events, blocks]);
+    const asStay = (e: any) => ({ ...e, start: e.check_in, end: e.check_out, kind: e.status });
+    const leavingOnFirst = useMemo(() => departures.map(asStay), [departures]);
+    const stillIn = useMemo(() => overdue.map(asStay), [overdue]);
 
     const visible = items.filter((e: any) => !hidden.includes(e.kind) && (e.kind === 'block' ? !term.trim() : matches(e)));
     // In date order, so stays that do not overlap share one line instead of stacking.
@@ -141,10 +129,10 @@ export default function Calendar({ month, label, prev, next, days, today, weeken
     return (
         <AdminLayout
             title="Booking Calendar"
-            subtitle={<><span className="md:hidden">Tap a stay to open it.</span><span className="hidden md:inline">{canCreate ? 'Click an empty day on a room to start a booking there. ' : ''}Click a stay to open it. Updates automatically.</span></>}
+            subtitle={<><span className="hidden md:inline">{canCreate ? 'Click an empty day on a room to start a booking there. ' : ''}Click a stay to open it. Updates automatically.</span></>}
             actions={
                 <>
-                    <button type="button" onClick={() => refreshCalendar(true)} disabled={refreshing} className={buttonClass('secondary')}><RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} aria-hidden /> Refresh</button>
+                    <button type="button" onClick={() => refreshCalendar(true)} disabled={refreshing} className={cn(buttonClass('secondary'), 'max-md:hidden')}><RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} aria-hidden /> Refresh</button>
                     {closeRooms && (
                         <ActionButton small={false} action={{
                             label: 'Close dates',
@@ -157,19 +145,24 @@ export default function Calendar({ month, label, prev, next, days, today, weeken
                             ],
                         }} />
                     )}
-                    {canCreate && <button type="button" onClick={() => openNewBooking()} className={buttonClass('primary')}><Plus size={15} aria-hidden /> New booking</button>}
+                    {canCreate && <button type="button" onClick={() => openNewBooking()} className={cn(buttonClass('primary'), 'max-md:hidden')}><Plus size={15} aria-hidden /> New booking</button>}
                 </>
             }
         >
             <ClosedDates closures={closures} canChange={!!closeRooms} total={closeRooms?.length ?? rooms.length} />
-            <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <PhoneCalendar month={month} label={label} prev={prev} next={next} dates={dates} today={today} property={property} properties={properties} rooms={rooms} items={items} departures={leavingOnFirst} overdue={stillIn} counts={counts}
+                summary={`${label.split(' ')[0]}: ${monthPct}% booked · ${roomNights} room nights · ${arrivals} ${arrivals === 1 ? 'arrival' : 'arrivals'} · ${(counts.inquiry ?? 0) + (counts.tentative ?? 0)} waiting`}
+                term={term} setTerm={setTerm} hidden={hidden} setHidden={setHidden} refreshing={refreshing} onRefresh={() => refreshCalendar(true)} go={go} canCreate={canCreate} />
+
+            {/* Everything below is for tablets and computers */}
+            <div className="mb-4 hidden grid-cols-2 gap-3 md:grid lg:grid-cols-4">
                 <Stat label={isThisMonth ? 'Rooms booked today' : 'Rooms'} value={isThisMonth ? <>{bookedToday} <span className="text-sm font-normal text-muted">of {rooms.length}</span></> : rooms.length} icon={BedDouble} />
                 <Stat label={`Booked in ${label}`} value={`${monthPct}%`} icon={CalendarDays} hint={`${roomNights} room nights`} />
                 <Stat label="Arrivals this month" value={arrivals} icon={LogIn} />
                 <Stat label="Waiting on a guest" value={(counts.inquiry ?? 0) + (counts.tentative ?? 0)} icon={Clock} hint="Inquiries and holds" />
             </div>
 
-            <div className="mb-3 flex flex-wrap items-center gap-2">
+            <div className="mb-3 hidden flex-wrap items-center gap-2 md:flex">
                 <div className="flex items-center gap-1">
                     <button aria-label="Previous month" className={buttonClass('secondary')} onClick={() => go({ month: prev })}><ChevronLeft size={16} /></button>
                     {!isThisMonth && <button className={buttonClass('secondary')} onClick={() => go({ month: today.slice(0, 7) })}>Today</button>}
@@ -190,7 +183,7 @@ export default function Calendar({ month, label, prev, next, days, today, weeken
                 </div>
             </div>
 
-            <div role="group" aria-label="Show or hide stays by status" className="mb-3 flex flex-wrap gap-1.5">
+            <div role="group" aria-label="Show or hide stays by status" className="mb-3 hidden flex-wrap gap-1.5 md:flex">
                 {Object.entries(STATUS).map(([key, s]) => {
                     const on = !hidden.includes(key);
                     return (
@@ -243,7 +236,7 @@ export default function Calendar({ month, label, prev, next, days, today, weeken
                                 <div className="pointer-events-none relative grid min-h-14 content-center gap-y-0.5 py-1.5" style={columns}>
                                     {byRoom(room.id).map((e: any) => {
                                         const s = STATUS[e.kind];
-                                        const content = e.kind === 'block' ? `${e.block_kind === 'closure' ? 'Closed' : 'Blocked'}: ${e.reason}` : e.guest;
+                                        const content = e.kind === 'block' ? blockLabel(e) : e.guest;
                                         const title = e.kind === 'block' ? content : `${e.reference}: ${e.guest}. ${s.label}, ${e.source}. ${dateOnly(e.start)} to ${dateOnly(e.end)}`;
                                         const cls = cn('pointer-events-auto mx-0.5 flex min-h-7 items-center gap-1 overflow-hidden rounded-md px-1.5 text-xs leading-tight shadow-xs', barStyle(e));
                                         // A one-night stay is too narrow for an icon as well as the name. The colour and tooltip still say what it is.
@@ -281,8 +274,8 @@ export default function Calendar({ month, label, prev, next, days, today, weeken
                 </div>
             </div>
 
-            {/* List by room: the phone view, and an option on larger screens */}
-            <div className={cn('grid gap-3', view === 'timeline' ? 'md:hidden' : 'lg:grid-cols-2')}>
+            {/* List by room */}
+            <div className={cn('hidden gap-3', view === 'list' && 'md:grid lg:grid-cols-2')}>
                 {rooms.map((room: any) => {
                     const stays = byRoom(room.id).sort((a: any, b: any) => a.start.localeCompare(b.start));
                     return (
@@ -296,7 +289,7 @@ export default function Calendar({ month, label, prev, next, days, today, weeken
                                     {stays.map((e: any) => (
                                         <li key={`${e.kind}-${e.id}`} className="flex items-center justify-between gap-2 py-1.5">
                                             <span className="min-w-0">
-                                                {e.kind === 'block' ? <>{e.block_kind === 'closure' ? 'Closed' : 'Blocked'}: {e.reason}</> : <><span className={cn('mr-1.5 inline-block size-2.5 rounded-full align-middle', channelOf(e).swatch)} title={e.source} aria-hidden /><Link href={`/admin/bookings/${e.id}`} className="inline-block font-medium hover:underline pointer-coarse:py-3">{e.guest}</Link></>}
+                                                {e.kind === 'block' ? blockLabel(e) : <><span className={cn('mr-1.5 inline-block size-2.5 rounded-full align-middle', channelOf(e).swatch)} title={e.source} aria-hidden /><Link href={`/admin/bookings/${e.id}`} className="inline-block font-medium hover:underline pointer-coarse:py-3">{e.guest}</Link></>}
                                                 <span className="block text-xs text-muted">{dateOnly(e.start)} to {dateOnly(e.end)}{e.source ? ` · ${e.source}` : ''}</span>
                                             </span>
                                             {e.kind !== 'block' && <StatusChip value={e.status} label={STATUS[e.status]?.label} />}
