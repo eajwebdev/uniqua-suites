@@ -105,7 +105,7 @@ class Permissions
         'inventory' => 'Supplies, stock levels and movements.',
         'payments' => 'Record payments, see receipts, channel payouts and reconciliation.',
         'expenses' => 'Expenses and the cashbook.',
-        'reports' => 'Occupancy and booking reports.',
+        'reports' => 'Occupancy and booking reports, and website visits.',
         'advances' => 'Staff cash advances and repayments.',
         'team' => 'This screen: invite people and choose their access.',
         'settings' => 'Business rules, rates policy, message templates and security.',
