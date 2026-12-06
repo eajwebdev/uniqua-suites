@@ -122,6 +122,16 @@ class PushAlertsTest extends DomainTestCase
         $this->assertSame([], $this->titles($desk));
     }
 
+    public function test_a_book_now_with_parking_tells_front_desk_the_parking_total(): void
+    {
+        $desk = $this->staff('Booking / Reception');
+        auth()->logout();
+
+        $this->postJson('/book-click', ['kind' => 'suite', 'slug' => 'venice', 'from' => $this->future(10), 'to' => $this->future(13), 'parking' => true])->assertNoContent();
+
+        $this->assertStringContainsString('Wants parking: 3 × ₱350 = ₱1,050', $this->titles($desk)[0] ?? '');
+    }
+
     public function test_muting_website_requests_stops_the_bell_and_the_device(): void
     {
         $desk = $this->staff('Booking / Reception');

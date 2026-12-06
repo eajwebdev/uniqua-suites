@@ -192,6 +192,16 @@ class PublicSiteController extends Controller
         return $range ? ['weekday' => $range['weekday_cents'], 'weekend' => $range['weekend_cents']] : null;
     }
 
+    private ?int $parkingRate = null;
+
+    /** Read once per page, not once per suite. Null when no rate is set. */
+    private function parkingRate(): ?int
+    {
+        $this->parkingRate ??= (int) Settings::get('pricing.parking_night_cents');
+
+        return $this->parkingRate > 0 ? $this->parkingRate : null;
+    }
+
     private function card(Room $room): array
     {
         return [
@@ -213,6 +223,8 @@ class PublicSiteController extends Controller
             'has_balcony' => $room->has_balcony,
             'max_guests' => $room->max_guests,
             'rate' => $this->rate($room),
+            // Per night, the same preset staff charge. Null when this suite offers no parking.
+            'parking_rate' =>$room->parking_eligible ? $this->parkingRate() : null,
             'images' => $room->images->map(fn ($i) => ['url' => '/storage/'.$i->path, 'alt' => $i->alt_text]),
         ];
     }

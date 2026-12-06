@@ -468,6 +468,10 @@ export default function BookingShow({ booking: b, charges, balance: savedBalance
     const perms: string[] = (usePage<any>().props as any).auth.user.permissions;
     const can = (p: string) => perms.includes(p);
     const url = `/admin/bookings/${b.id}`;
+    // A new quote for this booking carries its parking, so the quoted total includes it. Never more nights than the stay.
+    const quotedParking = (parking ?? []).find((p: any) => p.status !== 'cancelled' && Number(p.nights) > 0);
+    const stayNights = Math.round((Date.parse(b.check_out) - Date.parse(b.check_in)) / 86400000);
+    const parkingQuery = quotedParking && Number(quotedParking.rate) > 0 ? `&parking_nights=${Math.min(Number(quotedParking.nights), stayNights)}&parking_rate=${quotedParking.rate}` : '';
     const open = ['inquiry', 'tentative', 'confirmed'].includes(b.status);
     let amendable = false;
 
@@ -512,7 +516,7 @@ export default function BookingShow({ booking: b, charges, balance: savedBalance
                     {amendable && <ChangeStay booking={b} rooms={rooms} url={url} today={today} standardCheckIn={standardCheckIn} />}
                 {actions.map((a) => <ActionButton key={a.label} action={a} small={false} />)}
                     {can('bookings.manage') && b.status === 'checked_in' && <CheckOut camera={b.is_camera} nowLocal={nowLocal} url={url} checkout={checkout} onRecordPayment={can('payments.record') && balance ? () => setPaying(true) : undefined} />}
-                    {can('quotes.manage') && !closed && b.status !== 'checked_out' && <Link className={buttonClass('secondary')} href={`/admin/quotes/create?room_id=${b.rooms[0]?.id ?? ''}&check_in=${b.check_in}&check_out=${b.check_out}&guests=${b.guest_count}&booking_id=${b.id}`}>New quote</Link>}
+                    {can('quotes.manage') && !closed && b.status !== 'checked_out' && <Link className={buttonClass('secondary')} href={`/admin/quotes/create?room_id=${b.rooms[0]?.id ?? ''}&check_in=${b.check_in}&check_out=${b.check_out}&guests=${b.guest_count}&booking_id=${b.id}${parkingQuery}`}>New quote</Link>}
                 </div>
             </div>
 

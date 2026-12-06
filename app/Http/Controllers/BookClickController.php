@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Room;
 use App\Models\RoomType;
 use App\Support\Local;
+use App\Support\Money;
+use App\Support\Settings;
 use App\Support\SystemNotice;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -33,6 +35,7 @@ class BookClickController extends Controller
             'pickup_time' => 'nullable|date_format:H:i',
             'return_time' => 'nullable|date_format:H:i',
             'guests' => 'nullable|integer|min:1|max:50',
+            'parking' => 'nullable|boolean',
         ]);
         if ($data['from'] < Local::today()) {
             return response()->noContent();
@@ -59,11 +62,16 @@ class BookClickController extends Controller
         }
         $nights = CarbonImmutable::parse($data['from'])->diffInDays(CarbonImmutable::parse($data['to']));
         $guests = ! empty($data['guests']) ? ', '.$data['guests'].' guest'.($data['guests'] == 1 ? '' : 's') : '';
+        // Parking is a request, never a reservation: staff still assign a space. The rate is the current preset.
+        $rate = (int) Settings::get('pricing.parking_night_cents');
+        $parking = ! empty($data['parking']) && $room->parking_eligible && $rate > 0
+            ? ' Wants parking: '.$nights.' × '.Money::plain($rate).' = '.Money::plain($nights * $rate).'.'
+            : '';
 
         return [
             'heading' => 'New booking request',
             'title' => "{$room->name}: a guest pressed Book Now for ".self::day($data['from']).' to '.self::day($data['to'])
-                ." ({$nights} night".($nights == 1 ? '' : 's')."{$guests}). Watch Messenger for their message.",
+                ." ({$nights} night".($nights == 1 ? '' : 's')."{$guests}).{$parking} Watch Messenger for their message.",
             'url' => '/admin/calendar?business=suites&month='.substr($data['from'], 0, 7),
         ];
     }

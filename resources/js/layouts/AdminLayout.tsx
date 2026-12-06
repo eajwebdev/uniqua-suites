@@ -1,7 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     Bell, BookOpen, Building2, CalendarDays, Car, ChevronsLeft, ChevronsRight, AlertTriangle, ClipboardList, Clock, Coins, CreditCard, HandCoins, LayoutDashboard, Lock, LogOut, Menu, MessageCircleQuestion, MessageSquareText, Package, Plus,
-    ScrollText, Settings, Sparkles, Tags, TableProperties, Users, UsersRound, Wallet, Wrench, BarChart3, X,
+    ScrollText, Settings, Sparkles, Tags, TableProperties, Users, UsersRound, Wallet, Wrench, BarChart3, Eye, X,
 } from 'lucide-react';
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AppAlertsPrompt } from '@/components/AppAlerts';
@@ -63,6 +63,7 @@ const NAV_GROUPS: { label: string; items: { label: string; href: string; icon: a
             { label: 'Payments', href: '/admin/payments', icon: Wallet, any: ['payments.view'] },
             { label: 'Expenses & Cashbook', href: '/admin/expenses', icon: Coins, any: ['expenses.view'] },
             { label: 'Reports', href: '/admin/reports', icon: BarChart3, any: ['reports.view'] },
+            { label: 'Website Visits', href: '/admin/visits', icon: Eye, any: ['reports.view'] },
             { label: 'Staff Advances', href: '/admin/advances', icon: HandCoins, any: ['advances.manage'] },
         ],
     },

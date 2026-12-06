@@ -185,11 +185,21 @@ class QuoteCalculatorTest extends DomainTestCase
         $this->assertSame(40, Settings::get('finance.downpayment_percent'));
     }
 
+    public function test_parking_at_the_preset_rate_is_in_the_quotation_total(): void
+    {
+        $this->milanAtCalculatorPrices();
+
+        $preview = $this->preview(['parking_rate' => '350']);
+
+        $this->assertStringContainsString('Parking (3 nights × ₱350): ₱1,050', $preview['copyText']);
+        $this->assertSame(1330000 - 90000 + 105000, $preview['total_cents']);
+    }
+
     public function test_the_calculator_offers_the_preset_parking_rate(): void
     {
         $props = $this->get('/admin/quotes/create')->assertOk()->original->getData()['page']['props'];
 
-        $this->assertSame('300.00', $props['parkingRate']);
+        $this->assertSame('350.00', $props['parkingRate']);
     }
 
     public function test_the_new_message_format_survives_a_template_someone_rewrote(): void

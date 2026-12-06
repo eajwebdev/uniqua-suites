@@ -37,7 +37,7 @@ class AccessAndFlowTest extends DomainTestCase
     public function test_every_admin_page_renders_for_the_owner(): void
     {
         $booking = $this->confirmed();
-        foreach (['/admin', '/admin/calendar', '/admin/bookings', "/admin/bookings/{$booking->id}", '/admin/guests', "/admin/guests/{$booking->guest_id}", '/admin/quotes', '/admin/quotes/create', '/admin/rooms', '/admin/rooms/'.$this->room('venice')->id.'/edit', '/admin/payments', '/admin/settlements', '/admin/reconciliation', '/admin/expenses', '/admin/cashbook', '/admin/reports', '/admin/housekeeping', '/admin/laundry', '/admin/work-orders', '/admin/incidents', '/admin/inventory', '/admin/parking', '/admin/advances', '/admin/imports', '/admin/team', '/admin/settings', '/admin/audit', '/admin/account'] as $url) {
+        foreach (['/admin', '/admin/calendar', '/admin/bookings', "/admin/bookings/{$booking->id}", '/admin/guests', "/admin/guests/{$booking->guest_id}", '/admin/quotes', '/admin/quotes/create', '/admin/rooms', '/admin/rooms/'.$this->room('venice')->id.'/edit', '/admin/payments', '/admin/settlements', '/admin/reconciliation', '/admin/expenses', '/admin/cashbook', '/admin/reports', '/admin/visits', '/admin/visits?period=day', '/admin/visits?period=month', '/admin/visits?period=range&from=2031-01-01&to=2031-03-31', '/admin/housekeeping', '/admin/laundry', '/admin/work-orders', '/admin/incidents', '/admin/inventory', '/admin/parking', '/admin/advances', '/admin/imports', '/admin/team', '/admin/settings', '/admin/audit', '/admin/account'] as $url) {
             $this->get($url)->assertOk();
         }
     }

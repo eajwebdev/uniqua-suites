@@ -31,13 +31,16 @@ use App\Http\Controllers\TwoFactorController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('throttle:public')->group(function () {
-    Route::get('/', [PublicSiteController::class, 'home']);
-    Route::get('/suites', [PublicSiteController::class, 'suites']);
-    Route::get('/suites/{slug}', [PublicSiteController::class, 'show']);
+    // Pages people read are counted for Website Visits; date checks and the sitemap are not.
+    Route::middleware('visit')->group(function () {
+        Route::get('/', [PublicSiteController::class, 'home']);
+        Route::get('/suites', [PublicSiteController::class, 'suites']);
+        Route::get('/suites/{slug}', [PublicSiteController::class, 'show']);
+        Route::get('/policies', [PublicSiteController::class, 'policies']);
+        Route::get('/grabcam', [GrabCamController::class, 'index']);
+    });
     Route::get('/suites/{slug}/check-dates', [PublicSiteController::class, 'checkDates']);
-    Route::get('/policies', [PublicSiteController::class, 'policies']);
     Route::get('/sitemap.xml', [PublicSiteController::class, 'sitemap']);
-    Route::get('/grabcam', [GrabCamController::class, 'index']);
     Route::get('/grabcam/{slug}/check-dates', [GrabCamController::class, 'checkDates']);
 });
 
@@ -177,6 +180,7 @@ Route::middleware(['auth', 'auth.session', 'active', 'subscription', 'password.c
     Route::post('/expenses/{expense}/reverse', [ExpenseController::class, 'reverse'])->middleware('perm:expenses.manage');
 
     Route::get('/reports', [ReportController::class, 'index'])->middleware('perm:reports.view');
+    Route::get('/visits', [\App\Http\Controllers\Admin\VisitController::class, 'index'])->middleware('perm:reports.view');
     Route::get('/reports/export/{type}/{format}', [ReportController::class, 'export'])->middleware('perm:reports.export');
 
     Route::get('/housekeeping', [HousekeepingController::class, 'index'])->middleware('perm:housekeeping.own|housekeeping.manage|housekeeping.inspect');

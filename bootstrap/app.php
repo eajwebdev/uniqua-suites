@@ -30,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'mfa.enrolled' => EnsureTwoFactorEnrolled::class,
             'subscription' => \App\Http\Middleware\EnsureSubscriptionActive::class,
             'password.changed' => \App\Http\Middleware\EnsurePasswordChanged::class,
+            'visit' => \App\Http\Middleware\RecordVisit::class,
         ]);
         $middleware->redirectGuestsTo('/login');
         $middleware->redirectUsersTo('/admin');

@@ -51,9 +51,9 @@ export function useChatLink(): string | null {
 }
 
 /** Only m.me links can carry a first message, and the guest can still edit it before sending. */
-function chatAboutDates(url: string, room: string, checkIn: string, checkOut: string, guests?: string): string {
+function chatAboutDates(url: string, room: string, checkIn: string, checkOut: string, guests?: string, parking?: string): string {
     if (!/^https:\/\/(www\.)?m\.me\//.test(url)) return url;
-    const text = `Hi! I would like to book ${room}, check-in ${shortDate(checkIn)}, check-out ${shortDate(checkOut)}. Number of guests: ${Number(guests) > 0 ? Number(guests) : ''}`;
+    const text = `Hi! I would like to book ${room}, check-in ${shortDate(checkIn)}, check-out ${shortDate(checkOut)}.${parking ? ` ${parking}` : ''} Number of guests: ${Number(guests) > 0 ? Number(guests) : ''}`;
 
     return `${url}${url.includes('?') ? '&' : '?'}text=${encodeURIComponent(text)}`;
 }
@@ -248,6 +248,11 @@ export function BookingPanel({ room, initialIn = '', initialOut = '', guests, on
     const [checkOut, setCheckOut] = useState(initialOut);
     const [month, setMonth] = useState((initialIn || today).slice(0, 7));
     const [result, setResult] = useState<{ state: 'idle' | 'checking' | 'free' | 'taken'; message?: string }>({ state: 'idle' });
+    const [parking, setParking] = useState(false);
+    const parkingRate: number | null = room.parking_rate ?? null; // centavos, like room.rate
+    const nights = checkIn && checkOut ? Math.round((Date.parse(checkOut) - Date.parse(checkIn)) / 86400000) : 0;
+    const parkingTotal = parking && parkingRate && nights > 0 ? nights * parkingRate : 0;
+    const parkingLine = parkingTotal ? `Parking: yes, ${nights} night${nights === 1 ? '' : 's'}.` : '';
 
     // While choosing check-out, the first taken night is the last possible date: leaving that morning is fine.
     const limit = useMemo(() => {
@@ -276,12 +281,12 @@ export function BookingPanel({ room, initialIn = '', initialOut = '', guests, on
     }, [checkIn, checkOut, room.slug]);
 
     // The chat opens only for dates the server has just confirmed free, wherever the button that opens it sits.
-    const href = result.state === 'free' && chat ? chatAboutDates(chat, room.name, checkIn, checkOut, guests) : null;
-    const track = () => reportBookClick({ kind: 'suite', slug: room.slug, from: checkIn, to: checkOut, guests: Number(guests) > 0 ? Number(guests) : undefined });
+    const href = result.state === 'free' && chat ? chatAboutDates(chat, room.name, checkIn, checkOut, guests, parkingLine) : null;
+    const track = () => reportBookClick({ kind: 'suite', slug: room.slug, from: checkIn, to: checkOut, guests: Number(guests) > 0 ? Number(guests) : undefined, parking: parkingTotal > 0 ? true : undefined });
 
     useEffect(() => {
         onStatus?.({ checkIn, checkOut, state: result.state, href, track });
-    }, [checkIn, checkOut, result.state, href]);
+    }, [checkIn, checkOut, result.state, href, parkingTotal]);
 
     const pick = (date: string) => {
         if (!checkIn || checkOut || date <= checkIn) {
@@ -330,6 +335,18 @@ export function BookingPanel({ room, initialIn = '', initialOut = '', guests, on
                 {result.state === 'free' && <p className="flex items-center gap-2 text-sm font-medium text-emerald-900"><CalendarCheck size={16} aria-hidden /> Those dates are free right now.</p>}
                 {result.state === 'taken' && <p className="flex items-start gap-2 text-sm font-medium text-red-900"><CalendarX size={16} className="mt-0.5 shrink-0" aria-hidden /> {result.message}</p>}
             </div>
+
+            {parkingRate ? (
+                <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line px-3 py-2.5 text-sm">
+                    <input type="checkbox" checked={parking} onChange={(e) => setParking(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-chocolate" />
+                    <span className="flex-1">
+                        <span className="font-medium text-chocolate">Add parking</span> <span className="text-muted">{pesoWhole(parkingRate)} / night</span>
+                        {parkingTotal > 0 && <span className="mt-0.5 block text-muted">{nights} night{nights === 1 ? '' : 's'} × {pesoWhole(parkingRate)} = <strong className="font-semibold text-chocolate tabular-nums">{pesoWhole(parkingTotal)}</strong></span>}
+                        {parking && nights === 0 && <span className="mt-0.5 block text-muted">Choose your dates to see the parking total.</span>}
+                        <span className="mt-0.5 block text-xs text-muted">Subject to space; our staff confirm it in Messenger.</span>
+                    </span>
+                </label>
+            ) : null}
 
             {href ? (
                 <a href={href} target="_blank" rel="noreferrer" aria-label={`Book ${room.name} now on Messenger`} onClick={track} className={cn(linkButton('dark'), 'mt-3 w-full', pinnedButton && PINNED_HIDE[pinnedButton])}>
