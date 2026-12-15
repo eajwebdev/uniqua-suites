@@ -88,6 +88,28 @@ class BorrowedParkingTest extends DomainTestCase
         $this->assertSame(0, ParkingAssignment::toRemit()->count(), 'Cancelled parking is owed to nobody.');
     }
 
+    public function test_the_dashboard_keeps_our_parking_income_apart_from_borrowed_parking(): void
+    {
+        $this->travelTo('2031-03-04 04:00:00');
+        $ours = $this->space('own');
+        $this->park($ours, $this->confirmed('bali', '2031-03-03', '2031-03-05'));
+        $lent = $this->park($this->space('borrowed', 'Mr. Reyes'), $this->confirmed('venice', '2031-03-03', '2031-03-05'));
+        // A later change of owner must not move parking already charged as ours.
+        $ours->update(['ownership' => 'borrowed', 'vendor_name' => 'Ms. Lim']);
+
+        $money = fn () => $this->get('/admin')->assertOk()->original->getData()['page']['props']['parking']['money'];
+        $this->assertSame(['fee_cents' => 60000, 'collected_cents' => 0, 'outstanding_cents' => 60000], $money()['own']);
+        $this->assertSame([
+            'fee_cents' => 60000, 'collected_cents' => 0, 'outstanding_cents' => 60000,
+            'to_remit_cents' => 60000, 'remitted_month_cents' => 0, 'owners' => [['name' => 'Mr. Reyes', 'cents' => 60000]],
+        ], $money()['borrowed']);
+
+        $this->post("/admin/parking/assignments/{$lent->id}/remit", ['remitted_on' => Local::today(), 'amount' => '600', 'method' => 'cash'])->assertSessionHasNoErrors();
+        $after = $money()['borrowed'];
+        $this->assertSame([0, 60000, []], [$after['to_remit_cents'], $after['remitted_month_cents'], $after['owners']]);
+        $this->assertSame(60000, $money()['own']['fee_cents'], 'Remitting never touches our income.');
+    }
+
     public function test_a_borrowed_space_is_only_assigned_after_calling_its_owner(): void
     {
         $space = $this->space('borrowed', 'Mr. Reyes');

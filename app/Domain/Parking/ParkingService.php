@@ -377,16 +377,36 @@ class ParkingService
         $pay = $this->payments($all);
         $month = $all->filter(fn ($a) => $a->start_date->toDateString() >= $monthStart && $a->start_date->toDateString() < $monthEnd);
         $owed = $all->filter(fn ($a) => $pay[$a->id]['balance_cents'] > 0);
+        // Grouped by how it was charged: changing a stall's owner later does not change who earlier parking belongs to.
+        $owner = fn ($a) => match (true) {
+            $a->space === null => 'tba',
+            $a->charge_id !== null => $a->remit_cents !== null ? ParkingSpace::BORROWED : ParkingSpace::OWN,
+            default => $a->space->ownership,
+        };
+        $side = function (string $key) use ($month, $owed, $pay, $owner) {
+            $mine = $month->filter(fn ($a) => $owner($a) === $key);
+
+            return [
+                'fee_cents' => (int) $mine->sum(fn ($a) => $pay[$a->id]['fee_cents']),
+                'collected_cents' => (int) $mine->sum(fn ($a) => $pay[$a->id]['paid_cents']),
+                'outstanding_cents' => (int) $owed->filter(fn ($a) => $owner($a) === $key)->sum(fn ($a) => $pay[$a->id]['balance_cents']),
+            ];
+        };
+        $toRemit = ParkingAssignment::toRemit()->get(['id', 'remit_to', 'remit_cents']);
         $group = fn (callable $key) => $month->groupBy($key)->map(fn ($rows) => ['fee_cents' => (int) $rows->sum(fn ($a) => $pay[$a->id]['fee_cents']), 'paid_cents' => (int) $rows->sum(fn ($a) => $pay[$a->id]['paid_cents'])]);
 
         $data['money'] = [
-            'month_fee_cents' => (int) $month->sum(fn ($a) => $pay[$a->id]['fee_cents']),
-            'month_collected_cents' => (int) $month->sum(fn ($a) => $pay[$a->id]['paid_cents']),
+            // Ours is income. Borrowed is held for the stall's owner, so the two are never added together.
+            'own' => $side(ParkingSpace::OWN),
+            'borrowed' => $side(ParkingSpace::BORROWED) + [
+                'to_remit_cents' => (int) $toRemit->sum('remit_cents'),
+                'remitted_month_cents' => (int) ParkingAssignment::whereNotNull('remit_cents')->where('remitted_on', '>=', $monthStart)->where('remitted_on', '<', $monthEnd)->sum('remitted_cents'),
+                'owners' => $toRemit->groupBy(fn ($a) => $a->remit_to ?: 'Stall owner')->map(fn ($rows, $name) => ['name' => (string) $name, 'cents' => (int) $rows->sum('remit_cents')])->sortByDesc('cents')->values()->all(),
+            ],
+            'unassigned' => $side('tba'),
             'outstanding_cents' => (int) $owed->sum(fn ($a) => $pay[$a->id]['balance_cents']),
             'unpaid' => $owed->filter(fn ($a) => $pay[$a->id]['payment_status'] === self::TO_COLLECT)->count(),
             'partial' => $owed->filter(fn ($a) => $pay[$a->id]['payment_status'] === self::PARTIAL)->count(),
-            'by_ownership' => collect(['own' => 'Condo-owned', 'borrowed' => 'Third-party', 'tba' => 'Stall to be assigned'])
-                ->map(fn ($label, $key) => ['label' => $label] + ($group(fn ($a) => $a->space?->ownership ?? 'tba')[$key] ?? ['fee_cents' => 0, 'paid_cents' => 0]))->values()->all(),
             'by_booking_type' => collect(self::BOOKING_TYPES)
                 ->map(fn ($label, $key) => ['label' => $label] + ($group(fn ($a) => self::bookingType($a->booking))[$key] ?? ['fee_cents' => 0, 'paid_cents' => 0]))->values()->all(),
         ];

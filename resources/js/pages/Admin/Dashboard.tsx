@@ -200,6 +200,20 @@ function BarList({ rows, colour, empty, right }: { rows: { name: string; cents: 
     );
 }
 
+/** What each booking source earned in the period. The rows add up to the Earned tile. */
+function SourceIncome({ channels, total, period }: { channels: any[]; total: number; period: any }) {
+    const cam = useCameras();
+    const rows = channels.filter((c) => c.earned_cents > 0).map((c) => ({ name: c.name, cents: c.earned_cents })).sort((a, b) => b.cents - a.cents);
+
+    return (
+        <Card title="Income by booking source" action={<span className="text-xs text-muted">{shortDate(period.from)} to {shortDate(period.to)}</span>}>
+            <BarList rows={rows} colour={SERIES.earned} empty={cam ? 'No rental income in this period.' : 'No stay income in this period.'} right={(r) => <>{Math.round((r.cents / total) * 100)}% ·</>} />
+            {rows.length > 0 && <p className="mt-3 flex justify-between border-t border-line/70 pt-2 text-sm font-semibold"><span>Total</span><span className="tabular-nums">{pesoWhole(total)}</span></p>}
+            <p className="mt-2 text-xs text-muted">{cam ? 'Daily rates by rental date, before discounts and extras.' : 'Nightly rates by stay date, before discounts, extras and parking.'} Earned, not necessarily collected yet.</p>
+        </Card>
+    );
+}
+
 function BookingList({ rows, empty, showStatus }: { rows: any[]; empty: string; showStatus?: boolean }) {
     const cam = useCameras();
     if (rows.length === 0) return <Empty>{empty}</Empty>;
@@ -240,9 +254,12 @@ function ExpenseList({ rows, empty }: { rows: any[]; empty: string }) {
     );
 }
 
-/** Parking at a glance: stalls today, reservations, and (for money viewers) what parking has earned and is still owed. */
+/** Parking at a glance: stalls today, reservations, and (for money viewers) our parking income, kept apart from borrowed-stall money owed to its owners. */
 function ParkingPanel({ parking }: { parking: any }) {
     const m = parking.money;
+    const line = (label: string, cents: number) => (
+        <div className="flex justify-between gap-2"><dt className="text-muted">{label}</dt><dd className="font-semibold tabular-nums">{pesoWhole(cents)}</dd></div>
+    );
     const split = (rows: any[]) => (
         <ul className="space-y-1 text-sm">
             {rows.map((r: any) => (
@@ -265,16 +282,30 @@ function ParkingPanel({ parking }: { parking: any }) {
             </div>
             {m && (
                 <div className="mt-3 grid gap-3 lg:grid-cols-3">
-                    <Card title="This month's parking">
+                    <Card title="Our parking" action={<span className="text-xs text-muted">Our income</span>}>
                         <dl className="space-y-1 text-sm">
-                            <div className="flex justify-between"><dt className="text-muted">Parking fees</dt><dd className="font-semibold tabular-nums">{pesoWhole(m.month_fee_cents)}</dd></div>
-                            <div className="flex justify-between"><dt className="text-muted">Collected</dt><dd className="font-semibold tabular-nums">{pesoWhole(m.month_collected_cents)}</dd></div>
-                            <div className="flex justify-between"><dt className="text-muted">Still owed, all dates</dt><dd className="font-semibold tabular-nums">{pesoWhole(m.outstanding_cents)}</dd></div>
+                            {line('Earned this month', m.own.fee_cents)}
+                            {line('Collected from guests', m.own.collected_cents)}
+                            {line('Still to collect, all dates', m.own.outstanding_cents)}
                         </dl>
-                        <p className="mt-2 text-xs text-muted">By parking start date. Third-party stall fees are passed on to their owners.</p>
+                        {(m.unassigned.fee_cents > 0 || m.unassigned.outstanding_cents > 0) && (
+                            <p className="mt-2 text-xs text-muted">Not included: parking with no stall chosen yet, {pesoWhole(m.unassigned.fee_cents)} this month and {pesoWhole(m.unassigned.outstanding_cents)} still to collect. It counts here or as borrowed once a stall is assigned.</p>
+                        )}
                     </Card>
-                    <Card title="By ownership">{split(m.by_ownership)}</Card>
-                    <Card title="By booking type">{split(m.by_booking_type)}</Card>
+                    <Card title="Borrowed parking" action={<MoreLink href="/admin/parking/remittances">Remittances</MoreLink>}>
+                        <dl className="space-y-1 text-sm">
+                            {line('Fees this month', m.borrowed.fee_cents)}
+                            {line('Collected from guests', m.borrowed.collected_cents)}
+                            {line('Still to collect, all dates', m.borrowed.outstanding_cents)}
+                            {line('Remitted this month', m.borrowed.remitted_month_cents)}
+                            <div className="flex justify-between border-t border-line/70 pt-1"><dt className="font-medium">To remit, all dates</dt><dd className="font-semibold tabular-nums text-amber-900">{pesoWhole(m.borrowed.to_remit_cents)}</dd></div>
+                            {m.borrowed.owners.map((o: any) => (
+                                <div key={o.name} className="flex justify-between gap-2 pl-3 text-xs"><dt className="min-w-0 truncate text-muted">{o.name}</dt><dd className="tabular-nums">{pesoWhole(o.cents)}</dd></div>
+                            ))}
+                        </dl>
+                        <p className="mt-2 text-xs text-muted">Not our income. This money goes to the stall owners, including fees guests have not paid yet.</p>
+                    </Card>
+                    <Card title="By booking type">{split(m.by_booking_type)}<p className="mt-2 text-xs text-muted">All parking this month, ours and borrowed. Monthly fees go by parking start date.</p></Card>
                 </div>
             )}
         </>
@@ -338,6 +369,7 @@ function Overview({ actions, today, forecastData, nextBusy, money, performance, 
                         <Kpi label="Left after expenses" value={pesoWhole(money.contribution_cents)} icon={HandCoins}><Delta now={money.contribution_cents} prior={money.contribution_prior_cents} compare={period.compare} /></Kpi>
                         <Kpi label="Occupancy" value={performance.occupancy_pct === null ? '—' : `${performance.occupancy_pct}%`} icon={PieChart}><Delta now={performance.occupancy_pct} prior={performance.occupancy_prior_pct} compare={period.compare} format="points" /></Kpi>
                     </div>
+                    <div className="mt-3"><SourceIncome channels={performance.channels} total={money.earned_cents} period={period} /></div>
                 </>
             )}
 
@@ -460,7 +492,7 @@ function RoomsTab({ today, board, forecastData, nextBusy, performance, period, h
     );
 }
 
-function IncomeTab({ money, income, period, hasTrend, trend, spark }: any) {
+function IncomeTab({ money, income, performance, period, hasTrend, trend, spark }: any) {
     const cam = useCameras();
     const inflow = [
         ...income.by_method.map((m: any) => ({ name: METHODS[m.method] ?? m.method, cents: m.cents })),
@@ -488,6 +520,8 @@ function IncomeTab({ money, income, period, hasTrend, trend, spark }: any) {
                     {inflow.length > 0 && <p className="mt-3 flex justify-between border-t border-line/70 pt-2 text-sm font-semibold"><span>Collected</span><span className="tabular-nums">{pesoWhole(money.collected_cents)}</span></p>}
                 </Card>
             </div>
+
+            <div className="mt-3"><SourceIncome channels={performance.channels} total={money.earned_cents} period={period} /></div>
 
             {income.unpaid && (
                 <div className="mt-3">
@@ -755,7 +789,7 @@ export default function Dashboard({ actions, today, board, forecast, period, mon
                 {tab === 'overview' && <Overview actions={actions} today={today} forecastData={forecastData} nextBusy={nextBusy} money={money} performance={performance} period={period} donut={donut} can={can} openTab={openTab} parking={parking} />}
                 {tab === 'bookings' && bookingsTab && <BookingsTab data={bookingsTab} money={money} performance={performance} period={period} />}
                 {tab === 'rooms' && <RoomsTab today={today} board={board} forecastData={forecastData} nextBusy={nextBusy} performance={performance} period={period} hasTrend={hasTrend} trend={trend} spark={spark} donut={donut} />}
-                {tab === 'income' && income && <IncomeTab money={money} income={income} period={period} hasTrend={hasTrend} trend={trend} spark={spark} />}
+                {tab === 'income' && income && <IncomeTab money={money} income={income} performance={performance} period={period} hasTrend={hasTrend} trend={trend} spark={spark} />}
                 {tab === 'expenses' && expenses && <ExpensesTab money={money} expenses={expenses} period={period} trend={trend} spark={spark} />}
                 {tab === 'operations' && <OperationsTab team={team} today={today} operations={operations} can={can} />}
             </div>

@@ -112,6 +112,24 @@ class DashboardAnalyticsTest extends DomainTestCase
         $this->assertGreaterThan(0, $rate);
     }
 
+    public function test_income_by_booking_source_adds_up_to_earned(): void
+    {
+        $source = fn (string $code) => \App\Models\BookingSource::where('code', $code)->sole();
+        $airbnb = $this->confirmed('venice', $this->days(0), $this->days(1));
+        $messenger = $this->confirmed('bali', $this->days(0), $this->days(1));
+        $airbnb->update(['booking_source_id' => $source('airbnb')->id]);
+        // Booked long before the period: its income still counts on the night it was earned.
+        $messenger->forceFill(['booking_source_id' => $source('facebook_messenger')->id, 'created_at' => now()->subYear()])->save();
+
+        $props = $this->props();
+        $earned = collect($props['performance']['channels'])->pluck('earned_cents', 'name');
+
+        $this->assertSame((int) $airbnb->nights()->where('is_current', true)->sum('rate_cents'), $earned['Airbnb']);
+        $this->assertSame((int) $messenger->nights()->where('is_current', true)->sum('rate_cents'), $earned['Facebook Messenger']);
+        $this->assertGreaterThan(0, $earned['Facebook Messenger']);
+        $this->assertSame($props['money']['earned_cents'], $earned->sum());
+    }
+
     public function test_every_room_appears_in_performance_including_idle_ones(): void
     {
         $this->confirmed('venice', $this->days(0), $this->days(1));
