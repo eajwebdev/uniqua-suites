@@ -78,7 +78,8 @@ export default function QuoteForm({ rooms, sources, guests: guestList, filters, 
 
     const room = rooms.find((r: any) => String(r.id) === String(form.data.room_id));
     const pricedFields = ['room_id', 'check_in', 'check_out', 'guests', 'early_time', 'source_id', 'discount', 'parking_nights', 'parking_rate'];
-    const previewCurrent = pricedFields.every((key) => String(filters[key] ?? '') === String(form.data[key] ?? ''));
+    // The rate is prefilled even without parking, when it has no effect on the price and links here leave it out.
+    const previewCurrent = pricedFields.every((key) => (key === 'parking_rate' && parkingCount === 0 && !Number(filters.parking_nights ?? 0)) || String(filters[key] ?? '') === String(form.data[key] ?? ''));
     const ready = preview && !preview.error && previewCurrent && !searching;
     const takenIds = (vacancy?.unavailable ?? []).map((u: any) => u.id);
 
